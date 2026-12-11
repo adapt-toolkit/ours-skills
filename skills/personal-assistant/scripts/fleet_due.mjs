@@ -7,7 +7,8 @@ const { config, event } = JSON.parse(readFileSync(0, 'utf8'));
 let submitting = false;
 try {
   const descriptor = JSON.parse(readFileSync(join(config.agent_state_dir, '.ours-bridge/descriptor.json'), 'utf8'));
-  if (descriptor.role !== config.agent || descriptor.cid?.toUpperCase() !== config.expected_agent_cid?.toUpperCase()) {
+  const address = descriptor.address?.replace(/@[0-9a-f]{64}$/i, suffix => suffix.toLowerCase());
+  if (!address || descriptor.role !== config.agent || address !== config.expected_agent_address) {
     console.log(JSON.stringify({status:'rejected'})); process.exit(0);
   }
   const { controlRequest } = await import(pathToFileURL(config.fleet_control_module));

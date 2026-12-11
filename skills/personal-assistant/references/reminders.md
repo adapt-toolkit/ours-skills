@@ -105,7 +105,7 @@ date/time. If evidence is unavailable, disclose uncertainty and keep it held.
 
 Copy the parameterized config template, make it mode 0600 in a private user state
 directory, and set database path, permanent agent name/state path, installed Fleet
-control module path. Configure the Fleet CLI and a **verified** outbound route CID only when explicit legacy outbound delivery is needed. `source_db` is this
+control module path. Configure the Fleet CLI and a **verified** outbound route address only when explicit legacy outbound delivery is needed. `source_db` is this
 user's separate private SQLite source-store path with source_schema2 and preserved source_namespace for indexed recovery; source_journal is its private operations journal. For an existing legacy JSON source use mutually exclusive `source_json` plus a stable configured canonical UUID `source_namespace`; preserve the JSON writer/state/preferences and use its reviewed read-only event adapter. Undefined JSON task schema is held. Never configure both backends or point SQLite at JSON;
 generic contextual goals use only their current stored context fingerprint. Telegram additionally
 requires a pinned positive private chat ID equal to the verified Owner Telegram

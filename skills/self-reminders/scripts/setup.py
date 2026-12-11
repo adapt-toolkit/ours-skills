@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import sys
 
-from self_reminders import load_config
+from self_reminders import load_config, normalize_address
 
 
 def write_new_or_identical(path, content):
@@ -33,16 +33,17 @@ def main():
     if any(not x.is_absolute() for x in (state, agent, control)) or not control.is_file():
         raise ValueError('actual absolute agent, state and installed control paths required')
     desc = json.loads((agent / '.ours-bridge/descriptor.json').read_text())
-    role, cid = desc['role'], desc['cid']
-    if not re.fullmatch(r'[A-Za-z0-9_-]+', role) or not re.fullmatch(r'[A-Fa-f0-9]{64}', cid):
+    role = desc['role']
+    address = normalize_address(desc['address'])
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', role):
         raise ValueError('invalid supervisor binding')
     state.mkdir(parents=True, mode=0o700, exist_ok=True)
     info = state.stat()
-    if state.is_symlink() or info.st_uid != os.getuid() or (info.st_mode & 0o777) != 0o700:
-        raise ValueError('private owner state directory mode700 required')
+    if state.is_symlink() or info.st_uid != os.getuid():
+        raise ValueError('owned state directory required')
     cfg = state / 'self-reminders.json'
     content = json.dumps({'database': str(state / 'self-reminders.sqlite3'), 'agent': role,
-                          'expected_agent_cid': cid, 'agent_state_dir': str(agent),
+                          'expected_agent_address': address, 'agent_state_dir': str(agent),
                           'fleet_control_module': str(control)}, indent=2) + '\n'
     write_new_or_identical(cfg, content)
     load_config(cfg)

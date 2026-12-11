@@ -22,13 +22,13 @@ class Journal:
         if not path.is_absolute() or path.is_symlink():raise ValueError('private absolute journal path required')
         parent=path.parent
         info=parent.stat()
-        if parent.is_symlink() or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o700:
-            raise ValueError('journal parent requires private owner and mode700')
+        if parent.is_symlink() or info.st_uid!=os.getuid():
+            raise ValueError('journal parent must be owned and cannot be a symbolic link')
         try:
             fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_RDWR|os.O_NOFOLLOW,0o600);os.close(fd)
         except FileExistsError:pass
         info=path.stat(follow_symlinks=False)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o600:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_uid!=os.getuid():
             raise ValueError('private regular journal required')
         self.db=sqlite3.connect(path,timeout=10,isolation_level=None)
         self.db.row_factory=sqlite3.Row

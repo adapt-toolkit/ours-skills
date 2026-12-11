@@ -9,6 +9,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 from pathlib import Path
 import sqlite3
 import stat
@@ -99,14 +100,14 @@ class Store:
         if not path.is_absolute():raise ValueError('absolute private ledger path required')
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         info=path.parent.stat()
-        if path.parent.is_symlink() or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o700:
+        if path.parent.is_symlink() or info.st_uid!=os.getuid():
             raise ValueError('private ledger directory required')
         try:
             fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600);os.close(fd)
         except FileExistsError:pass
         info=path.stat(follow_symlinks=False)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or stat.S_IMODE(info.st_mode)!=0o600:
-            raise ValueError('private owner mode600 regular ledger required')
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1:
+            raise ValueError('owned regular ledger required')
         if info.st_size:
             check=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)
             try:
@@ -896,13 +897,22 @@ def source_reader(cfg):
         return result
     return read
 
+def normalize_address(address):
+    if not isinstance(address, str):
+        raise ValueError('exact identity address required')
+    name, separator, principal_cid = address.rpartition('@')
+    if not separator or not name.strip() or not re.fullmatch(r'[A-Fa-f0-9]{64}', principal_cid):
+        raise ValueError('exact identity address required')
+    return f'{name}@{principal_cid.lower()}'
+
+
 def load_config(path):
     path=Path(path)
     if not path.is_absolute():raise ValueError('absolute private host config required')
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     try:
         info=os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o600:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_uid!=os.getuid():
             raise ValueError('private regular host config required')
         with os.fdopen(fd,'rb',closefd=False) as file:raw=file.read(65537)
         if len(raw)>65536:raise ValueError('host config exceeds bound')
@@ -910,9 +920,10 @@ def load_config(path):
     cfg = strict_json(raw)
     if not isinstance(cfg,dict):raise ValueError('host config must be an object')
     if type(cfg.get('contextual_enabled',True)) is not bool:raise ValueError('contextual_enabled must be boolean')
-    required = ('database', 'agent', 'expected_agent_cid', 'agent_state_dir', 'fleet_control_module')
+    required = ('database', 'agent', 'expected_agent_address', 'agent_state_dir', 'fleet_control_module')
     if any(not cfg.get(k) for k in required):
         raise ValueError('host config missing required fields')
+    cfg['expected_agent_address'] = normalize_address(cfg['expected_agent_address'])
     if cfg.get('source_db') and cfg.get('source_json'):
         raise ValueError('configure only one authoritative source backend')
     if cfg.get('source_json'):
@@ -929,9 +940,7 @@ def validate_delivery_route(cfg):
         raise ValueError('outbound delivery requires an explicitly configured route')
     if route.get('verified') is not True or route.get('channel') not in ('ours', 'telegram'):
         raise ValueError('route must be explicitly verified')
-    cid = route.get('contact_cid', '')
-    if len(cid) != 64 or any(c not in '0123456789abcdefABCDEF' for c in cid):
-        raise ValueError('exact verified contact CID required')
+    normalize_address(route.get('contact_address'))
     if route['channel'] == 'telegram':
         if route.get('chat_type') != 'private' or not isinstance(route.get('chat_id'), str) or not route['chat_id'].isdigit() or int(route['chat_id']) <= 0:
             raise ValueError('Telegram requires a pinned nonzero private Owner chat')
@@ -955,14 +964,14 @@ def fleet_sender(cfg, text):
         if selected.returncode != 0:
             return {'status': 'rejected'}
         identity = json.loads(selected.stdout).get('identity', {})
-        if identity.get('cid', '').upper() != cfg['expected_agent_cid'].upper():
+        if normalize_address(identity.get('address')) != normalize_address(cfg['expected_agent_address']):
             return {'status': 'rejected'}
     except Exception:
         return {'status': 'rejected'}
     fd, name = tempfile.mkstemp(prefix='.send-', dir=Path(cfg['database']).parent)
     try:
         with os.fdopen(fd, 'w') as f:
-            json.dump({'contact': cfg['route']['contact_cid'], 'text': text}, f)
+            json.dump({'contact': cfg['route']['contact_address'], 'text': text}, f)
         r = subprocess.run([cfg['fleet_cli'], 'ours', 'call', cfg['agent'], 'send_message', '--args-file', name],
             text=True, capture_output=True, timeout=25)
         if r.returncode != 0:

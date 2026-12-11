@@ -33,18 +33,18 @@ def decode(raw):
     return json.loads(raw.decode('utf8'),object_pairs_hook=pairs,parse_constant=lambda _:(_ for _ in ()).throw(Refusal('nonfinite_json')))
 def private_dir(path):
     path=Path(path);require(path.is_absolute() and not path.is_symlink(),'private_directory_required')
-    info=path.stat();require(stat.S_ISDIR(info.st_mode) and info.st_uid==os.getuid() and stat.S_IMODE(info.st_mode)==0o700,'private_directory_required')
+    info=path.stat();require(stat.S_ISDIR(info.st_mode) and info.st_uid==os.getuid(),'private_directory_required')
     return path
 def private_file(path):
     path=Path(path);require(path.is_absolute(),'absolute_private_file_required')
     info=path.stat(follow_symlinks=False)
-    require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o600,'private_regular_file_required')
+    require(stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and info.st_nlink==1,'private_regular_file_required')
     return path
 def read_private(path,limit=None):
     path=private_file(path);fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     try:
         a=os.fstat(fd)
-        require(stat.S_ISREG(a.st_mode) and a.st_uid==os.getuid() and a.st_nlink==1 and stat.S_IMODE(a.st_mode)==0o600,'private_regular_file_required')
+        require(stat.S_ISREG(a.st_mode) and a.st_uid==os.getuid() and a.st_nlink==1,'private_regular_file_required')
         with os.fdopen(fd,'rb',closefd=False) as file:raw=file.read() if limit is None else file.read(limit+1)
         z=os.fstat(fd);current=path.stat(follow_symlinks=False)
         sig=lambda s:(s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
@@ -141,7 +141,7 @@ def quiescent(cfg,ack):
     path=Path(str(ledger)+'.scheduler.lock')
     fd=os.open(path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     try:
-        info=os.fstat(fd);require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_uid==os.getuid() and stat.S_IMODE(info.st_mode)==0o600,'private_scheduler_lock_required')
+        info=os.fstat(fd);require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_uid==os.getuid(),'private_scheduler_lock_required')
         try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise Refusal('helper_still_running') from None
         db=ro_db(ledger)

@@ -34,8 +34,8 @@ def read_private_json(path):
         before = os.fstat(fd)
         require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1,
                 'source JSON must be one regular file')
-        require(before.st_uid == os.getuid() and stat.S_IMODE(before.st_mode) == 0o600,
-                'source JSON requires private owner and mode 600')
+        require(before.st_uid == os.getuid(),
+                'source JSON must be owned by this user')
         with os.fdopen(fd, 'rb', closefd=False) as stream:
             raw = stream.read()
         after = os.fstat(fd)

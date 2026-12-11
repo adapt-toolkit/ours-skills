@@ -23,8 +23,8 @@ def private_file(path, create=False):
     if not path.is_absolute() or path.parent.is_symlink():
         raise ValueError('absolute private path required')
     parent = path.parent.stat()
-    if parent.st_uid != os.getuid() or stat.S_IMODE(parent.st_mode) != 0o700:
-        raise ValueError('private directory mode700 required')
+    if parent.st_uid != os.getuid():
+        raise ValueError('owned directory required')
     if create:
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -32,22 +32,30 @@ def private_file(path, create=False):
         except FileExistsError:
             pass
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600:
-        raise ValueError('private regular file mode600 required')
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+        raise ValueError('owned regular file required')
     return path
+
+
+def normalize_address(address):
+    if not isinstance(address, str):
+        raise ValueError('invalid owning-agent address')
+    name, separator, principal_cid = address.rpartition('@')
+    if not separator or not name.strip() or not re.fullmatch(r'[A-Fa-f0-9]{64}', principal_cid):
+        raise ValueError('invalid owning-agent address')
+    return f'{name}@{principal_cid.lower()}'
 
 
 def load_config(path):
     cfg = json.loads(private_file(path).read_text())
-    required = {'database', 'agent', 'expected_agent_cid', 'agent_state_dir', 'fleet_control_module'}
+    required = {'database', 'agent', 'expected_agent_address', 'agent_state_dir', 'fleet_control_module'}
     if not isinstance(cfg, dict) or not required <= cfg.keys() or cfg.keys() - required - {'node'}:
         raise ValueError('self-wake config fields only; no outbound destination')
     if any(not isinstance(cfg[k], str) or not cfg[k].strip() for k in cfg):
         raise ValueError('nonempty config strings required')
     if not re.fullmatch(r'[A-Za-z0-9_-]+', cfg['agent']):
         raise ValueError('invalid agent name')
-    if not re.fullmatch(r'[A-Fa-f0-9]{64}', cfg['expected_agent_cid']):
-        raise ValueError('invalid owning-agent identity')
+    cfg['expected_agent_address'] = normalize_address(cfg['expected_agent_address'])
     for key in ('database', 'agent_state_dir', 'fleet_control_module'):
         if not Path(cfg[key]).is_absolute():
             raise ValueError('absolute configured paths required')

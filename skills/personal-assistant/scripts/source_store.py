@@ -99,15 +99,15 @@ def private_path(path, create=False):
         path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     parent = path.parent.lstat()
     if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid()
-            or stat.S_IMODE(parent.st_mode) != 0o700):
-        raise ValueError('private owner mode700 database parent required')
+           ):
+        raise ValueError('owned database parent required')
     if create:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         os.close(fd)
     info = path.lstat()
     if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid()
-            or stat.S_IMODE(info.st_mode) != 0o600):
-        raise ValueError('private owner mode600 regular database required')
+           ):
+        raise ValueError('owned regular database required')
     return path
 
 

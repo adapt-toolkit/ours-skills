@@ -56,7 +56,7 @@ class Reminders(unittest.TestCase):
         self.assertEqual(self.create()['id'], r['id'])
         with self.assertRaises(ValueError):
             self.create(title='Different meaning')
-        for k in ('contact_cid', 'route', 'destination'):
+        for k in ('contact_address', 'route', 'destination'):
             with self.assertRaises(ValueError):
                 self.create(**{k: 'not accepted'})
 
@@ -113,8 +113,8 @@ class Reminders(unittest.TestCase):
     def test_setup_and_real_adapter_boundary_without_messaging(self):
         agent = self.root / 'agent'
         (agent / '.ours-bridge').mkdir(parents=True)
-        cid = 'A' * 64
-        (agent / '.ours-bridge/descriptor.json').write_text(json.dumps({'role': 'TestAgent', 'cid': cid}))
+        address = 'TestAgent@' + 'a' * 64
+        (agent / '.ours-bridge/descriptor.json').write_text(json.dumps({'role': 'TestAgent', 'address': address}))
         module = self.root / 'control.mjs'
         captured = self.root / 'captured.json'
         module.write_text('import{writeFileSync}from"node:fs";export async function controlRequest(dir,r){'
@@ -127,6 +127,7 @@ class Reminders(unittest.TestCase):
         cfg_path = Path(json.loads(setup.stdout)['config'])
         cfg = load_config(cfg_path)
         self.assertNotIn('route', cfg)
+        self.assertEqual(cfg['expected_agent_address'], address)
         def cli(action, data=None):
             r = subprocess.run([sys.executable, str(SCRIPTS / 'self_reminders.py'), '--config', str(cfg_path), action],
                                input=json.dumps(data or {}), text=True, capture_output=True, check=True)
@@ -150,7 +151,7 @@ class Reminders(unittest.TestCase):
         self.assertEqual(actual['command'], 'submit_prompt')
         self.assertIn('example-event', actual['text'])
         self.assertIn('does not send any message', actual['text'])
-        cfg['expected_agent_cid'] = 'B' * 64
+        cfg['expected_agent_address'] = 'testAgent@' + 'a' * 64
         payload['config'] = cfg
         captured.unlink()
         run = subprocess.run(['node', str(SCRIPTS / 'fleet_wake.mjs')], input=json.dumps(payload),
